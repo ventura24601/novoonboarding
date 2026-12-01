@@ -134,6 +134,13 @@
       "when": 1793800018000,
       "tag": "0018_carteira_onboarding_manual",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1793800019000,
+      "tag": "0019_painel_equipe_atual",
+      "breakpoints": true
     }
   ]
 }

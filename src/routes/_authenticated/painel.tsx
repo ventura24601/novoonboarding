@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import {
   flexRender, getCoreRowModel, getSortedRowModel, useReactTable, type ColumnDef, type SortingState,
 } from "@tanstack/react-table";
-import { format, parseISO } from "date-fns";
+import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { z } from "zod";
 import {
@@ -30,6 +30,13 @@ export const Route = createFileRoute("/_authenticated/painel")({
 });
 
 const dataBR = (d: string | null) => (d ? format(parseISO(d), "dd/MM/yyyy", { locale: ptBR }) : "—");
+
+/** Dias corridos desde o início do onboarding (até o término, se concluído). */
+const diasDesdeInicio = (o: OnboardingResumo) => {
+  if (!o.data_inicio) return null;
+  const fim = o.status === "concluido" && o.data_termino ? parseISO(o.data_termino) : new Date();
+  return Math.max(0, differenceInCalendarDays(fim, parseISO(o.data_inicio)));
+};
 
 const KPIS: { key: string; title: string; icon: typeof Activity; color: string; match: (o: OnboardingResumo) => boolean }[] = [
   { key: "em_andamento", title: "Em andamento", icon: Activity, color: "#7C3AED", match: (o) => o.status === "em_andamento" },
@@ -88,6 +95,25 @@ function Painel() {
           <div className="text-[11px] text-muted-foreground">{row.original.etapa_atual_fase}</div>
         </div>
       ) : <span className="text-muted-foreground">—</span>,
+    },
+    {
+      id: "equipe", accessorKey: "etapa_atual_papel_nome", header: "Equipe responsável",
+      cell: ({ row }) => row.original.etapa_atual_papel_nome
+        ? <ColorBadge color={row.original.etapa_atual_papel_cor ?? "#64748B"}>{row.original.etapa_atual_papel_nome}</ColorBadge>
+        : <span className="text-muted-foreground">—</span>,
+    },
+    {
+      id: "tempo", header: "Tempo de onboarding", accessorFn: (o) => diasDesdeInicio(o) ?? -1,
+      cell: ({ row }) => {
+        const d = diasDesdeInicio(row.original);
+        if (d === null) return <span className="text-muted-foreground">—</span>;
+        return (
+          <div className="leading-tight">
+            <div className="font-medium tabular-nums">{d === 0 ? "Hoje" : `${d} ${d === 1 ? "dia" : "dias"}`}</div>
+            <div className="text-[11px] tabular-nums text-muted-foreground">desde {dataBR(row.original.data_inicio)}</div>
+          </div>
+        );
+      },
     },
     {
       id: "progresso", header: "Progresso", accessorFn: (o) => (o.etapas_total ? (o.etapas_feitas ?? 0) / o.etapas_total : 0),

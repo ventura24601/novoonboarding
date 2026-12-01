@@ -1248,6 +1248,9 @@ export type Database = {
           etapa_atual_prazo: string | null;
           etapa_atual_responsavel_id: string | null;
           etapa_atual_situacao: string | null;
+          etapa_atual_papel_id: string | null;
+          etapa_atual_papel_nome: string | null;
+          etapa_atual_papel_cor: string | null;
           etapas_feitas: number | null;
           etapas_total: number | null;
           id: string | null;
