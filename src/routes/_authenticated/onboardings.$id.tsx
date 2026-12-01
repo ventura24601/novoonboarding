@@ -111,6 +111,19 @@ function useOnboarding(id: string) {
   });
 }
 
+/** Equipes (papéis) que podem ser responsáveis por uma etapa. */
+function useEquipes() {
+  return useQuery({
+    queryKey: ["papeis"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("papeis").select("id, nome, cor").order("nome");
+      if (error) throw error;
+      return data;
+    },
+    staleTime: 5 * 60_000,
+  });
+}
+
 function useNotas(id: string) {
   return useQuery({
     queryKey: ["onboarding-notas", id],
@@ -133,6 +146,7 @@ function DetalheOnboarding() {
   const { data, isLoading } = useOnboarding(id);
   const { data: notas = [] } = useNotas(id);
   const { data: pessoas = [] } = useSellers();
+  const { data: equipes = [] } = useEquipes();
   const { data: me } = useMe();
   const [abertas, setAbertas] = useState<Set<string>>(new Set());
   const iniciou = useRef(false);
@@ -323,6 +337,7 @@ function DetalheOnboarding() {
                       aberta={abertas.has(e.id!)}
                       onAlternar={() => alternar(e.id!)}
                       responsavel={nomePessoa(e.responsavel_id)}
+                      equipe={equipes.find((q) => q.id === e.papel_id)}
                       concluidaPor={nomePessoa(e.concluida_por)}
                       notas={notas.filter((n) => n.onboarding_etapa_id === e.id)}
                       checklist={(data?.checklist ?? []).filter(
@@ -442,6 +457,7 @@ function LinhaEtapa({
   aberta,
   onAlternar,
   responsavel,
+  equipe,
   concluidaPor,
   notas,
   checklist,
@@ -460,6 +476,7 @@ function LinhaEtapa({
   aberta: boolean;
   onAlternar: () => void;
   responsavel: string | null;
+  equipe: { nome: string; cor: string } | undefined;
   concluidaPor: string | null;
   notas: Nota[];
   checklist: ItemChecklist[];
@@ -508,6 +525,11 @@ function LinhaEtapa({
               .join(" · ")}
           </span>
         </span>
+        {equipe && (
+          <span className="hidden sm:inline-flex" title="Equipe responsável">
+            <ColorBadge color={equipe.cor}>{equipe.nome}</ColorBadge>
+          </span>
+        )}
         {notas.length > 0 && (
           <span
             className="inline-flex items-center gap-1 text-xs text-muted-foreground"
@@ -532,12 +554,22 @@ function LinhaEtapa({
             encerrado={encerrado}
             checklistPendente={pendentesObrigatorios}
           />
-          <ResponsavelEtapa
-            etapa={etapa}
-            onboardingId={onboardingId}
-            editavel={podeOperar && !encerrado}
-            nome={responsavel}
-          />
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              Equipe responsável:{" "}
+              {equipe ? (
+                <ColorBadge color={equipe.cor}>{equipe.nome}</ColorBadge>
+              ) : (
+                <b className="text-foreground">Sem equipe definida</b>
+              )}
+            </div>
+            <ResponsavelEtapa
+              etapa={etapa}
+              onboardingId={onboardingId}
+              editavel={podeOperar && !encerrado}
+              nome={responsavel}
+            />
+          </div>
           <div className="grid gap-x-6 gap-y-1 text-xs text-muted-foreground sm:grid-cols-2">
             <span>
               Status:{" "}

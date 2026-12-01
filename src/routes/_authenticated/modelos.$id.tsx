@@ -881,7 +881,7 @@ function EditorEtapa({
             </div>
           </div>
           <div>
-            <FilterLabel>Papel responsável</FilterLabel>
+            <FilterLabel>Equipe responsável</FilterLabel>
             <Select
               value={f.papel_id ?? SEM_PAPEL}
               disabled={!editavel}
@@ -891,7 +891,7 @@ function EditorEtapa({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={SEM_PAPEL}>Sem papel definido</SelectItem>
+                <SelectItem value={SEM_PAPEL}>Sem equipe definida</SelectItem>
                 {papeis.map((p) => (
                   <SelectItem key={p.id} value={p.id}>
                     {p.nome}
