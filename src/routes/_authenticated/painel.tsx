@@ -7,11 +7,12 @@ import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { z } from "zod";
 import {
-  Activity, AlarmClock, ArrowUpDown, CheckCircle2, Clock, Hourglass, Lock, Rocket, UserPlus,
+  Activity, AlarmClock, ArrowUpDown, CheckCircle2, Clock, Hourglass, Link2, Lock, Rocket, UserPlus,
 } from "lucide-react";
 import { useMe, useOnboardings, useProdutos, type OnboardingResumo } from "@/lib/session";
 import { TIPO_ONBOARDING } from "@/lib/carteira";
 import { OnboardingManualDialog } from "@/components/app/onboarding-manual";
+import { OnboardingsVinculados, agruparPorCliente } from "@/components/app/onboardings-vinculados";
 import { GRAVIDADE, STATUS, type Situacao } from "@/lib/status";
 import { CarteiraBadge, Card, ColorBadge, EmptyState, FilterLabel, KpiCard, PageHeader, StatusBadge } from "@/components/app/ui";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 const searchSchema = z.object({
   situacao: z.string().optional(),
   produto: z.string().optional(),
+  multiplos: z.boolean().optional(),
 });
 
 export const Route = createFileRoute("/_authenticated/painel")({
@@ -49,7 +51,7 @@ const KPIS: { key: string; title: string; icon: typeof Activity; color: string; 
 ];
 
 function Painel() {
-  const { situacao, produto } = Route.useSearch();
+  const { situacao, produto, multiplos } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const { data: onbs = [], isLoading } = useOnboardings();
   const { data: produtos = [] } = useProdutos();
@@ -58,12 +60,15 @@ function Painel() {
   const [adicionando, setAdicionando] = useState(false);
   const [sorting, setSorting] = useState<SortingState>([{ id: "situacao", desc: false }]);
 
+  const porCliente = useMemo(() => agruparPorCliente(onbs), [onbs]);
+  const temVarios = (o: OnboardingResumo) => (porCliente.get(o.cliente_id ?? "")?.length ?? 0) > 1;
   const doProduto = useMemo(() => onbs.filter((o) => !produto || o.produto_id === produto), [onbs, produto]);
   const kpi = KPIS.find((k) => k.key === situacao);
   const rows = useMemo(
     () => doProduto.filter((o) => (kpi ? kpi.match(o) : o.status !== "concluido" && o.status !== "cancelado"))
-      .filter((o) => !q || (o.cliente_nome ?? "").toLowerCase().includes(q.toLowerCase())),
-    [doProduto, kpi, q],
+      .filter((o) => !q || (o.cliente_nome ?? "").toLowerCase().includes(q.toLowerCase()))
+      .filter((o) => !multiplos || (porCliente.get(o.cliente_id ?? "")?.length ?? 0) > 1),
+    [doProduto, kpi, q, multiplos, porCliente],
   );
 
   const setSearch = (patch: Partial<z.infer<typeof searchSchema>>) =>
@@ -78,6 +83,7 @@ function Painel() {
             {row.original.cliente_nome}
           </Link>
           <CarteiraBadge carteira={row.original.cliente_carteira} />
+          <OnboardingsVinculados atualId={row.original.id} doCliente={porCliente.get(row.original.cliente_id ?? "")} />
           {row.original.tipo && TIPO_ONBOARDING[row.original.tipo] && (
             <span className="rounded bg-[#F1F5F9] px-1.5 py-px text-[10px] font-bold uppercase leading-4 tracking-wide text-[#475569]">
               {TIPO_ONBOARDING[row.original.tipo]}
@@ -135,7 +141,7 @@ function Painel() {
       id: "situacao", header: "Situação", accessorFn: (o) => GRAVIDADE.indexOf((o.situacao ?? "pendente") as Situacao),
       cell: ({ row }) => <StatusBadge status={row.original.situacao} />,
     },
-  ], []);
+  ], [porCliente]);
 
   const table = useReactTable({
     data: rows, columns, state: { sorting }, onSortingChange: setSorting,
@@ -180,7 +186,14 @@ function Painel() {
               </SelectContent>
             </Select>
           </div>
-          {(situacao || produto || q) && (
+          <Button
+            variant={multiplos ? "dark" : "outline"}
+            onClick={() => setSearch({ multiplos: multiplos ? undefined : true })}
+            title="Clientes com mais de um onboarding (outro produto, downgrade ou reonboarding)"
+          >
+            <Link2 /> Mais de um onboarding ({new Set(doProduto.filter(temVarios).map((o) => o.cliente_id)).size})
+          </Button>
+          {(situacao || produto || q || multiplos) && (
             <Button variant="ghost" onClick={() => { setQ(""); navigate({ search: {}, replace: true }); }}>Limpar filtros</Button>
           )}
           <div className="ml-auto text-xs text-muted-foreground">{rows.length} onboarding{rows.length === 1 ? "" : "s"}{!kpi && " ativos"}</div>

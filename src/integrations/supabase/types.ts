@@ -1271,6 +1271,7 @@ export type Database = {
     Functions: {
       criar_modelo: { Args: { _produto_id: string; _nome: string }; Returns: string };
       duplicar_modelo: { Args: { _modelo_id: string }; Returns: string };
+      copiar_modelo: { Args: { _modelo_id: string; _produto_id: string; _nome: string }; Returns: string };
       ordenar_etapas_modelo: { Args: { _modelo_id: string; _etapas: Json }; Returns: undefined };
       pode_revisar_vendas: { Args: never; Returns: boolean };
       iniciar_onboardings_pendentes: { Args: { _cliente_id: string }; Returns: number };

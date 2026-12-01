@@ -23,6 +23,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  Copy,
   CopyPlus,
   GripVertical,
   ListChecks,
@@ -36,6 +37,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { useMe, useProdutos } from "@/lib/session";
 import { statusModelo, ordemDasEtapas, type ItemOrdem } from "@/lib/modelos";
 import { Card, ColorBadge, FilterLabel } from "@/components/app/ui";
+import { CopiarModeloDialog } from "@/components/app/copiar-modelo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -89,7 +91,7 @@ function useModelo(id: string) {
         .maybeSingle();
       if (error) throw error;
       if (!modelo) return null;
-      const [f, e, p, irmaos] = await Promise.all([
+      const [f, e, p, irmaos, usos] = await Promise.all([
         supabase.from("modelo_fases").select("*").eq("modelo_id", id).order("ordem"),
         supabase.from("modelo_etapas").select("*").eq("modelo_id", id).order("ordem"),
         supabase.from("papeis").select("*").order("nome"),
@@ -98,6 +100,7 @@ function useModelo(id: string) {
           .select("id, versao, status")
           .eq("produto_id", modelo.produto_id)
           .order("versao", { ascending: false }),
+        supabase.from("onboardings").select("id", { count: "exact", head: true }).eq("modelo_id", id),
       ]);
       const etapaIds = (e.data ?? []).map((x) => x.id);
       const c = etapaIds.length
@@ -114,6 +117,7 @@ function useModelo(id: string) {
         papeis: p.data ?? [],
         checklist: c.data ?? [],
         versoes: irmaos.data ?? [],
+        usos: usos.count ?? 0,
       };
     },
   });
@@ -135,6 +139,7 @@ function EditorModelo() {
   const [etapaAberta, setEtapaAberta] = useState<string | null>(null);
   const [confirmar, setConfirmar] = useState<null | "publicar" | "excluir">(null);
   const [itens, setItens] = useState<ItemOrdem[]>([]);
+  const [copiando, setCopiando] = useState(false);
 
   const modelo = data?.modelo;
   const fases = data?.fases ?? [];
@@ -145,6 +150,8 @@ function EditorModelo() {
     !!modelo &&
     (me.isAdmin || (me.isGestor && me.produtosGeridos.includes(modelo.produto_id)));
   const editavel = podeGerir && modelo?.status === "rascunho";
+  const podeCopiar = !!me && (me.isAdmin || me.produtosGeridos.length > 0);
+  const usos = data?.usos ?? 0;
   const rascunhoExistente = data?.versoes.find((v) => v.status === "rascunho" && v.id !== id);
 
   // Lista plana para o arrastar-e-soltar: cabeçalho da fase seguido das etapas dela.
@@ -281,11 +288,11 @@ function EditorModelo() {
     navigate({ to: "/modelos/$id", params: { id: novo } });
   }
 
-  async function excluirRascunho() {
+  async function excluirModelo() {
     const { error } = await supabase.from("modelos").delete().eq("id", id);
     if (erro(error)) return;
-    await recarregar();
-    toast.success("Rascunho excluído.");
+    await Promise.all([recarregar(), qc.invalidateQueries({ queryKey: ["modelos-resumo"] })]);
+    toast.success(modelo?.status === "rascunho" ? "Rascunho excluído." : "Modelo excluído.");
     navigate({ to: "/modelos" });
   }
 
@@ -341,17 +348,24 @@ function EditorModelo() {
               <h1 className="mt-2 text-2xl font-semibold">{modelo.nome}</h1>
             )}
           </div>
-          {podeGerir && (
-            <div className="flex items-center gap-2">
-              {modelo.status === "rascunho" ? (
+          {(podeGerir || podeCopiar) && (
+            <div className="flex flex-wrap items-center gap-2">
+              {podeGerir && (
+                <Button
+                  variant="ghost"
+                  className="text-[#B91C1C] hover:bg-[#FEE2E2] hover:text-[#B91C1C]"
+                  onClick={() => setConfirmar("excluir")}
+                >
+                  <Trash2 /> {modelo.status === "rascunho" ? "Excluir rascunho" : "Excluir modelo"}
+                </Button>
+              )}
+              {podeCopiar && (
+                <Button variant="outline" onClick={() => setCopiando(true)}>
+                  <Copy /> Criar cópia
+                </Button>
+              )}
+              {!podeGerir ? null : modelo.status === "rascunho" ? (
                 <>
-                  <Button
-                    variant="ghost"
-                    className="text-[#B91C1C] hover:bg-[#FEE2E2] hover:text-[#B91C1C]"
-                    onClick={() => setConfirmar("excluir")}
-                  >
-                    <Trash2 /> Excluir rascunho
-                  </Button>
                   <Button onClick={() => setConfirmar("publicar")}>
                     <Rocket /> Publicar
                   </Button>
@@ -548,26 +562,38 @@ function EditorModelo() {
         />
       )}
 
+      {copiando && <CopiarModeloDialog modelo={modelo} onClose={() => setCopiando(false)} />}
+
       <AlertDialog open={confirmar !== null} onOpenChange={(o) => !o && setConfirmar(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {confirmar === "publicar" ? "Publicar este modelo?" : "Excluir este rascunho?"}
+              {confirmar === "publicar"
+                ? "Publicar este modelo?"
+                : usos > 0
+                  ? "Este modelo não pode ser excluído"
+                  : modelo.status === "rascunho"
+                    ? "Excluir este rascunho?"
+                    : "Excluir este modelo?"}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {confirmar === "publicar"
                 ? `Os próximos clientes liberados com ${produto?.nome ?? "este produto"} vão seguir esta versão. ${data?.versoes.some((v) => v.status === "publicado") ? "A versão publicada hoje será arquivada; " : ""}os onboardings em andamento não mudam. Depois de publicado, o modelo não pode mais ser editado.`
-                : "As fases, etapas e checklists deste rascunho serão apagados. Os modelos publicados não são afetados."}
+                : usos > 0
+                  ? `Esta versão é usada por ${usos} onboarding${usos === 1 ? "" : "s"} (em andamento ou no histórico), que dependem dela para calcular os prazos. Ela só pode ser arquivada, o que acontece ao publicar uma nova versão.`
+                  : modelo.status === "publicado"
+                    ? `As fases, etapas e checklists serão apagados. Esta é a versão publicada de ${produto?.nome ?? "este produto"}: até outro modelo ser publicado, os clientes liberados com esse produto não vão gerar onboarding.`
+                    : "As fases, etapas e checklists deste modelo serão apagados. As outras versões não são afetadas."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => void (confirmar === "publicar" ? publicar() : excluirRascunho())}
+            <AlertDialogCancel>{confirmar === "excluir" && usos > 0 ? "Fechar" : "Cancelar"}</AlertDialogCancel>
+            {!(confirmar === "excluir" && usos > 0) && <AlertDialogAction
+              onClick={() => void (confirmar === "publicar" ? publicar() : excluirModelo())}
               className={confirmar === "excluir" ? "bg-[#DC2626] hover:bg-[#B91C1C]" : undefined}
             >
               {confirmar === "publicar" ? "Publicar" : "Excluir"}
-            </AlertDialogAction>
+            </AlertDialogAction>}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -23,9 +23,10 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
-import { useMe, useSellers } from "@/lib/session";
+import { useMe, useOnboardings, useSellers } from "@/lib/session";
 import { ETAPA_STATUS_LABEL, statusToken } from "@/lib/status";
 import { CarteiraBadge, Card, ColorBadge, StatusBadge } from "@/components/app/ui";
+import { OnboardingsVinculados, agruparPorCliente } from "@/components/app/onboardings-vinculados";
 import {
   AcoesEtapa,
   EditarOnboarding,
@@ -152,6 +153,8 @@ function DetalheOnboarding() {
   const iniciou = useRef(false);
 
   const r = data?.resumo;
+  const { data: todos = [] } = useOnboardings();
+  const porCliente = useMemo(() => agruparPorCliente(todos), [todos]);
   const etapas = useMemo(() => data?.etapas ?? [], [data]);
   const nomePessoa = (uid: string | null | undefined) => {
     const p = pessoas.find((x) => x.id === uid);
@@ -233,6 +236,7 @@ function DetalheOnboarding() {
               <ColorBadge color={r.produto_cor ?? "#7C3AED"}>{r.produto_nome}</ColorBadge>
               <StatusBadge status={r.situacao} />
               <CarteiraBadge carteira={r.cliente_carteira} />
+              <OnboardingsVinculados atualId={r.id} doCliente={porCliente.get(r.cliente_id ?? "")} />
               {r.tipo && TIPO_ONBOARDING[r.tipo] && (
                 <span className="rounded bg-[#F1F5F9] px-1.5 py-0.5 text-[11px] font-bold text-[#475569]">
                   {TIPO_ONBOARDING[r.tipo]}

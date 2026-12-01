@@ -141,6 +141,13 @@
       "when": 1793800019000,
       "tag": "0019_painel_equipe_atual",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1793800020000,
+      "tag": "0020_modelos_copia_exclusao_cs",
+      "breakpoints": true
     }
   ]
 }
